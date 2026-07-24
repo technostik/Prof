@@ -425,6 +425,15 @@ class PageIndexRAGEngine(RAGEngine):
             )
         return results
 
+    _LLM_ERROR_PREFIXES = (
+        "Error generating response from",
+        "generic engine error:",
+        "Ollama error:",
+        "Cannot connect to Ollama",
+        "LLM ",
+        "No ",
+    )
+
     def _select_nodes_with_prof_llm(
         self,
         filename: str,
@@ -444,7 +453,20 @@ class PageIndexRAGEngine(RAGEngine):
                     response_format=self.agent_response_format,
                 )
             )
-            parsed = self._parse_llm_json(raw)
+
+            if not raw or not isinstance(raw, str):
+                log("warning", f"PageIndex: Prof LLM returned empty response for {filename}")
+                return []
+
+            stripped = raw.strip()
+            if stripped.startswith(self._LLM_ERROR_PREFIXES):
+                log(
+                    "warning",
+                    f"PageIndex: Prof LLM returned an error for {filename}: {stripped[:200]}",
+                )
+                return []
+
+            parsed = self._parse_llm_json(stripped)
             results = parsed.get("results", [])
             if not isinstance(results, list):
                 return []
@@ -483,8 +505,12 @@ class PageIndexRAGEngine(RAGEngine):
             start = raw.find("{")
             end = raw.rfind("}")
             if start >= 0 and end > start:
-                return json.loads(raw[start:end + 1])
-            raise
+                try:
+                    return json.loads(raw[start:end + 1])
+                except Exception:
+                    pass
+            log("warning", f"PageIndex: LLM response is not valid JSON: {raw[:120]!r}")
+            return {}
 
     def _node_lookup(self, nodes: List[Dict[str, Any]]) -> Dict[str, Dict[str, Any]]:
         lookup = {}
