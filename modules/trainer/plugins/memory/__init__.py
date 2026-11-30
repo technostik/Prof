@@ -1,8 +1,8 @@
 """Memory plugin entrypoints."""
 
+from modules.trainer.plugin_base import load_plugin_ui
 from modules.trainer.plugins.memory.core import MemoryPluginCore
-from modules.trainer.plugins.memory.ui import MemoryPluginUI
 
 plugin_core = MemoryPluginCore
-plugin_ui = MemoryPluginUI
+plugin_ui = load_plugin_ui("modules.trainer.plugins.memory.ui", "MemoryPluginUI")
 plugin = MemoryPluginCore

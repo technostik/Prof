@@ -1,0 +1,24 @@
+# Keep build contexts small: these paths are never needed inside an image.
+# Copying them slows every build and can silently bake local state into the image.
+
+venv/
+.venv/
+.git/
+__pycache__/
+**/__pycache__/
+*.pyc
+*.pyo
+
+data/
+test_data/
+test-reports/
+test-artifacts/
+tests/debug/
+
+frontend/node_modules/
+**/node_modules/
+
+.pytest_cache/
+**/.pytest_cache/
+*.log
+.env

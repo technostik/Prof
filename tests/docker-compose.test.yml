@@ -3,15 +3,16 @@ version: "2.4"
 services:
   mysql:
     extends:
-      file: docker-compose.yml
+      file: ../docker-compose.yml
       service: mysql
 
   test:
     build:
-      context: .
+      context: ..
       dockerfile: Dockerfile
       args:
         PYTHON_VERSION: 3.11.9
+        INSTALL_DEV: "true"
     image: streamlit-coach:python3.11.9-test
     container_name: coach_tests
     depends_on:
@@ -19,14 +20,14 @@ services:
         condition: service_healthy
     volumes:
       # Mount code for test execution
-      - ./:/app
+      - ..:/app
       # Mount test data and reports
-      - ./test_data:/app/test_data
-      - ./test-reports:/app/test-reports
+      - ../test_data:/app/test_data
+      - ../test-reports:/app/test-reports
       # Mount debug screenshots
-      - ./tests/debug:/app/tests/debug
+      - ../tests/debug:/app/tests/debug
       # Mount for Playwright traces/videos if needed
-      - ./test-artifacts:/app/test-artifacts
+      - ../test-artifacts:/app/test-artifacts
     networks:
       - internal
     environment:
@@ -80,17 +81,19 @@ services:
   # Optional: Service for headed browser tests with XVFB
   test-headed:
     build:
-      context: .
+      context: ..
       dockerfile: Dockerfile
+      args:
+        INSTALL_DEV: "true"
     container_name: coach_tests_headed
     depends_on:
       mysql:
         condition: service_healthy
     volumes:
-      - ./:/app
-      - ./test_data:/app/test_data
-      - ./test-reports:/app/test-reports
-      - ./tests/debug:/app/tests/debug
+      - ..:/app
+      - ../test_data:/app/test_data
+      - ../test-reports:/app/test-reports
+      - ../tests/debug:/app/tests/debug
       - /tmp/.X11-unix:/tmp/.X11-unix:ro  # For X11 forwarding
     networks:
       - internal

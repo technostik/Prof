@@ -5,60 +5,46 @@ ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
     PIP_NO_CACHE_DIR=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1 \
-    # Virtual environment path
     VIRTUAL_ENV=/opt/venv \
     PATH="/opt/venv/bin:$PATH" \
-    # Playwright environment
+    # Playwright browsers (only used when INSTALL_DEV=true)
     PLAYWRIGHT_BROWSERS_PATH=/ms-playwright \
-    # Test mode flag (will be overridden in test container)
     TEST_MODE=false
 
 WORKDIR /app
 
-# Install system dependencies (including Playwright dependencies)
-RUN apt-get update && apt-get install -y \
-    git \
-    curl \
+# When true, also install test tooling and the Playwright browser.
+# Production images keep it false: no pytest, no Chromium, no browser libs.
+ARG INSTALL_DEV=false
+
+# Build tooling for mysqlclient, removed again at the end of this layer set.
+RUN apt-get update && apt-get install -y --no-install-recommends \
     build-essential \
     default-libmysqlclient-dev \
-    default-mysql-client \
     pkg-config \
-    # Additional useful tools
-    vim \
-    nano \
-    # Playwright dependencies
-    wget \
-    gnupg \
-    libnss3 \
-    libatk-bridge2.0-0 \
-    libdrm2 \
-    libxkbcommon0 \
-    libgbm1 \
-    libasound2 \
-    libxcomposite1 \
-    libxdamage1 \
-    libxrandr2 \
-    libgtk-3-0 \
-    libpango-1.0-0 \
-    libcairo2 \
-    libcups2 \
-    libxss1 \
-    libxslt1.1 \
+    curl \
     && rm -rf /var/lib/apt/lists/*
 
-# Create virtual environment
 RUN python -m venv /opt/venv
+RUN /opt/venv/bin/pip install --upgrade pip setuptools wheel
 
-# Upgrade pip in venv
-RUN /opt/venv/bin/python -m pip install --upgrade pip setuptools wheel
-
-# Copy requirements first for better caching
 COPY requirements.txt .
+COPY requirements-api.txt .
+COPY requirements-dev.txt .
 RUN /opt/venv/bin/pip install --no-cache-dir -r requirements.txt
+RUN if [ "$INSTALL_DEV" = "true" ]; then \
+        /opt/venv/bin/pip install --no-cache-dir -r requirements-dev.txt && \
+        apt-get update && \
+        apt-get install -y --no-install-recommends default-mysql-client && \
+        /opt/venv/bin/playwright install --with-deps chromium && \
+        rm -rf /var/lib/apt/lists/*; \
+    fi
 
-# Install Playwright browsers
-RUN /opt/venv/bin/playwright install chromium
-RUN /opt/venv/bin/playwright install-deps
+# Drop the compiler toolchain; keep only the MySQL client runtime library.
+RUN apt-get purge -y --auto-remove build-essential default-libmysqlclient-dev pkg-config \
+    && apt-get update \
+    && apt-get install -y --no-install-recommends libmariadb3 \
+    && rm -rf /var/lib/apt/lists/*
 
 # Copy the app code (will be overridden by volume mount)
 COPY . .

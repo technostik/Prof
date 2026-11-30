@@ -1,0 +1,10 @@
+# Test and tooling dependencies. Never installed in production images.
+# Install with: pip install -r requirements-dev.txt
+-r requirements.txt
+
+pytest
+pytest-asyncio
+pytest-bdd
+pytest-playwright
+playwright
+pydoc-markdown

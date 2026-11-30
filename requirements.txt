@@ -1,35 +1,12 @@
+# Dependencies for the Streamlit admin backoffice (Dockerfile).
+# API/runtime deps come from requirements-api.txt (CPU torch included).
+-r requirements-api.txt
+
 streamlit
-dotenv
-mysqlclient
-pymysql
-cryptography
-pytest
-pytest-asyncio
-sqlalchemy
-ollama
-groq
-google.genai
-pydoc-markdown
-playwright
-pytest-bdd
-pytest-playwright
-faiss-cpu
-sentence-transformers
-numpy
-tiktoken
 plotly
-alembic
-sqlalchemy-utils
-huggingface-hub
-llama-index-core
-openai
+pandas
+
+# Admin/debug panels (modules/debug, modules/llm_monitor)
 psutil
 pympler
 objgraph
-rank-bm25
-json-repair
-
-fastapi
-uvicorn[standard]
-python-jose[cryptography]
-python-multipart

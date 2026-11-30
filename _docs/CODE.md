@@ -13,7 +13,7 @@ The technical specifications are as follows:
 - Any key or information that should not be in the git repository is stored in a .env file, loaded at startup.
 - Provide shell instructions for launching.
 - All prompts are stored in a YAML file.
-- The requirements.txt file does not contain version numbers.
+- The requirements files do not contain version numbers, except `torch` in `requirements-api.txt`. It is pinned to the CPU build (`torch==X.Y.Z+cpu`) so pip can only resolve it from the PyTorch CPU index and never pulls the multi-GB CUDA wheel + `nvidia-*` + `triton` into a GPU-less image.
 
 Tests:
 - Each main function from the specs has a non-regression test for its workflow.
