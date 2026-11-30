@@ -6,7 +6,7 @@ import re
 import time
 import pytest
 from pytest_bdd import given, when, then, scenarios, parsers
-from playwright.sync_api import Page, Locator
+from playwright.sync_api import Page, Locator, expect
 from typing import Optional
 
 from tests.step_defs.page_helpers import *
@@ -98,26 +98,27 @@ def _toggle_rag(page: Page, enable: bool, debug_enabled: bool = False) -> bool:
             print(f"  RAG already {'enabled' if enable else 'disabled'}")
             return True
 
-        # Click the visible label, not the hidden input: a programmatic
+        # Click the visible switch track, not the hidden input: a programmatic
         # ``input.click()`` flips the DOM without firing React's change event,
         # so Streamlit never reruns and the backend state stays unchanged.
         label = checkbox.locator("xpath=ancestor::label[1]")
-        if label.count() > 0:
-            label.first.click()
+        track = label.locator("div").first if label.count() > 0 else None
+        if track is not None and track.count() > 0:
+            track.click()
         else:
             page.evaluate("(cb) => cb.click()", checkbox.element_handle())
 
-        # The click only flips the DOM: wait for Streamlit to apply it.
-        page.wait_for_function(
-            f"cb => cb.checked === {str(enable).lower()}",
-            arg=checkbox.element_handle(),
-            timeout=5000,
+        # The click only flips the DOM. The sidebar confirmation is rendered by
+        # the rerun that actually applied the change server-side, so waiting for
+        # it is the only reliable "the backend state changed" signal:
+        # networkidle does not see websocket-driven Streamlit reruns.
+        confirmation = (
+            "RAG context injection enabled" if enable else "RAG context injection disabled"
         )
-        wait_for_app_stable(page)
-        time.sleep(1.0)
+        expect(
+            page.locator("[data-testid='stSidebar']").get_by_text(confirmation)
+        ).to_be_visible(timeout=DEFAULT_TIMEOUT)
 
-        # A rerun re-renders the toggle from the backend state: if it did not
-        # stick, the injection is still active and the test must not continue.
         refreshed = _find_rag_toggle(page)
         if refreshed is None or refreshed.is_checked() != enable:
             raise AssertionError(
