@@ -149,7 +149,7 @@ def _init_db_with_retry(raw_url: str, db_full_path: str, *, attempts: int = 2) -
                 init_database(use_memory=False, db_path=db_full_path)
             return
         except Exception as exc:
-            log("debug", f"DB init attempt {attempt}/{attempts} failed: {exc}", level="ERROR")
+            log("error", f"DB init attempt {attempt}/{attempts} failed: {exc}")
             get_db_manager().dispose()
             if attempt == attempts:
                 raise
@@ -173,15 +173,15 @@ def _reset_db() -> str:
         if get_db_manager().empty_all_tables():
             log("debug", "✓ Database wiped")
         else:
-            log("debug", "⚠ Could not wipe database", level="WARNING")
+            log("warning", "⚠ Could not wipe database")
     else:
-        log("debug", "❌ Database not initialised after init call!", level="ERROR")
+        log("error", "❌ Database not initialised after init call!")
 
     try:
         init_user_manager(create_default_users=True, config=get_config())
         log("debug", "✓ Default users created")
     except Exception as exc:
-        log("debug", f"⚠ Could not create default users: {exc}", level="ERROR")
+        log("error", f"⚠ Could not create default users: {exc}")
 
     return db_dir
 
@@ -280,7 +280,7 @@ def _setup_rag_test_data() -> None:
             return
 
         except Exception as exc:
-            log("debug", f"RAG setup attempt {attempt}/5 failed: {exc}", level="ERROR")
+            log("error", f"RAG setup attempt {attempt}/5 failed: {exc}")
             time.sleep(0.5)
 
     raise RuntimeError("Failed to set up RAG test data after 5 attempts")
@@ -303,7 +303,7 @@ def _cleanup_directory(directory: str) -> None:
                 shutil.rmtree(item)
             log("debug", f"  ✓ Removed: {name}")
         except Exception as exc:
-            log("debug", f"  ⚠ Could not remove {item}: {exc}", level="WARNING")
+            log("warning", f"  ⚠ Could not remove {item}: {exc}")
 
 
 # ---------------------------------------------------------------------------
@@ -326,7 +326,7 @@ def pytest_sessionstart(session) -> None:  # noqa: ARG001
     try:
         init_user_manager(create_default_users=True)
     except Exception as exc:
-        log("debug", f"⚠ init_user_manager failed: {exc}", level="ERROR")
+        log("error", f"⚠ init_user_manager failed: {exc}")
 
     # Step 3: Module initialisation (Phase 1: on_module_activated; Phase 2: legacy).
     log("debug", "Initialising modules…")
@@ -421,7 +421,7 @@ def streamlit_server(setup_test_environment):
     log_dir.mkdir(parents=True, exist_ok=True)
 
     cmd = [
-        "streamlit", "run", "prof.py",
+        sys.executable, "-m", "streamlit", "run", "prof.py",
         "--server.port", str(TEST_PORT),
         "--server.headless", "true",
         "--server.fileWatcherType", "none",
@@ -568,7 +568,7 @@ def _poll_until(
             log("debug", f"✓ {label}")
             return True
         time.sleep(interval)
-    log("debug", f"⚠ Timed out waiting for: {label}", level="WARNING")
+    log("warning", f"⚠ Timed out waiting for: {label}")
     return False
 
 
@@ -582,11 +582,11 @@ def _kill_process_group(process, *, graceful: bool = False) -> None:
                 log("debug", "✓ Process terminated gracefully")
                 return
             except subprocess.TimeoutExpired:
-                log("debug", "Graceful shutdown timed out, killing…", level="WARNING")
+                log("warning", "Graceful shutdown timed out, killing…")
         os.killpg(pgid, signal.SIGKILL)
         process.wait(timeout=2)
         log("debug", "✓ Process killed")
     except ProcessLookupError:
         log("debug", "Process already gone")
     except Exception as exc:
-        log("debug", f"Error killing process: {exc}", level="ERROR")
+        log("error", f"Error killing process: {exc}")

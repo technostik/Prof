@@ -11,6 +11,7 @@ This is a LLM training compagnon application. Basically it's a specialized RAG a
 * `uvicorn api:app --host 0.0.0.0 --port 8000 --reload` to run the frontend for endusers (your-app.example.com:8000)
 * `cd frontend && npm run build` to rebuild the React SPA after frontend changes (output → frontend_dist/)
 * Requirements split: `requirements-api.txt` (FastAPI image, CPU torch), `requirements.txt` (Streamlit admin), `requirements-dev.txt` (tests/tooling, never in production images).
+* Python version: `.python-version` (3.11.18) drives pyenv locally and CI (`setup-python`). The Dockerfiles cannot read it before `FROM`, so their `ARG PYTHON_VERSION` default must be kept in sync manually.
 
 The app has agent observability via the configuratble logging system that can be changed in config.json or with FORCE_LOG=level.
 

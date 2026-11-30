@@ -1,4 +1,6 @@
-FROM python:3.11.9-slim
+# Must match .python-version: Docker cannot read it before FROM, so it is kept in sync manually.
+ARG PYTHON_VERSION=3.11.18
+FROM python:${PYTHON_VERSION}-slim
 
 # Set environment variables for Python
 ENV PYTHONUNBUFFERED=1 \

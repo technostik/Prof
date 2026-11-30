@@ -11,9 +11,8 @@ services:
       context: ..
       dockerfile: Dockerfile
       args:
-        PYTHON_VERSION: 3.11.9
         INSTALL_DEV: "true"
-    image: streamlit-coach:python3.11.9-test
+    image: streamlit-coach:python3.11.18-test
     container_name: coach_tests
     depends_on:
       mysql:

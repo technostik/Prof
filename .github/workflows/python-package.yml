@@ -15,11 +15,6 @@ jobs:
     runs-on: ubuntu-latest
     environment: pytest
 
-    strategy:
-      fail-fast: false
-      matrix:
-        python-version: ["3.11.9"]
-
     steps:
       - name: Free disk space
         run: |
@@ -33,19 +28,19 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up Python ${{ matrix.python-version }}
-        uses: actions/setup-python@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
         with:
-          python-version: ${{ matrix.python-version }}
+          python-version-file: .python-version
 
       - name: Cache Python virtual environment
         id: venv-cache
         uses: actions/cache@v3
         with:
           path: .venv
-          key: ${{ runner.os }}-venv-${{ matrix.python-version }}-${{ hashFiles('requirements.txt', 'requirements-dev.txt') }}
+          key: ${{ runner.os }}-venv-${{ hashFiles('.python-version') }}-${{ hashFiles('requirements.txt', 'requirements-dev.txt') }}
           restore-keys: |
-            ${{ runner.os }}-venv-${{ matrix.python-version }}-
+            ${{ runner.os }}-venv-${{ hashFiles('.python-version') }}-
 
       - name: Create and activate virtual environment
         if: steps.venv-cache.outputs.cache-hit != 'true'
@@ -67,7 +62,7 @@ jobs:
         uses: actions/cache/save@v3
         with:
           path: .venv
-          key: ${{ runner.os }}-venv-${{ matrix.python-version }}-${{ hashFiles('requirements.txt', 'requirements-dev.txt') }}
+          key: ${{ runner.os }}-venv-${{ hashFiles('.python-version') }}-${{ hashFiles('requirements.txt', 'requirements-dev.txt') }}
 
       - name: Activate virtual environment for subsequent steps
         run: |

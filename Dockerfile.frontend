@@ -1,3 +1,7 @@
+# Must match .python-version: Docker cannot read it before FROM, so it is kept in sync manually.
+# Must be declared before the first FROM: a stage-local ARG cannot feed a later FROM.
+ARG PYTHON_VERSION=3.11.18
+
 FROM node:20-slim AS frontend-build
 WORKDIR /app/frontend
 COPY frontend/package*.json ./
@@ -5,7 +9,7 @@ RUN npm install
 COPY frontend/ ./
 RUN npm run build
 
-FROM python:3.11.9-slim
+FROM python:${PYTHON_VERSION}-slim
 
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
