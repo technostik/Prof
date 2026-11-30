@@ -306,7 +306,7 @@ class TestGroqIntegration:
         log("info", "--- Test 2: Empty messages ---")
         try:
             log("info", "Testing with empty messages list")
-            response = await groq_engine.generate("llama-3.3-70b-versatile", [])
+            response = await groq_engine.generate("qwen/qwen3.8-27b", [])
             log("info", f"Response with empty messages: '{response}'")
             assert isinstance(response, str), "Should return string even with empty messages"
             log("info", "✓ Empty messages test passed")
@@ -318,7 +318,7 @@ class TestGroqIntegration:
         try:
             log("info", "Testing with messages missing user role")
             bad_messages = [{"role": "system", "content": "You are a helper"}]
-            response = await groq_engine.generate("llama-3.3-70b-versatile", bad_messages)
+            response = await groq_engine.generate("qwen/qwen3.8-27b", bad_messages)
             log("info", f"Response with no user message: '{response}'")
             assert isinstance(response, str), "Should handle missing user message"
             log("info", "✓ Missing user role test passed")

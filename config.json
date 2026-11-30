@@ -108,8 +108,8 @@
     },
     "groq": {
       "type": "groq",
-      "model": "llama-3.3-70b-versatile",
-      "name": "Groq Llama 3",
+      "model": "qwen/qwen3.8-27b",
+      "name": "Groq Qwen 3",
       "enabled": true,
       "description": "Fast inference via Groq",
       "requires_api_key": true
