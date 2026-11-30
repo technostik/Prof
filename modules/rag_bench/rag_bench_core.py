@@ -75,9 +75,15 @@ def capture_llm_response(monitor_data: Dict[str, Any]) -> None:
         # Add to storage
         _captured_interactions.append(interaction)
 
-        # Check if we're in test mode and store context for test UI
-        import streamlit as st
-        if hasattr(st, 'session_state') and st.session_state.get("rag_test_mode"):
+        # Check if we're in test mode and store context for test UI.
+        # Streamlit is admin-UI-only and absent from the API image; this
+        # callback runs on every LLM call there, so skip the session-state
+        # write instead of failing the whole capture.
+        try:
+            import streamlit as st
+        except ImportError:
+            st = None
+        if st is not None and hasattr(st, "session_state") and st.session_state.get("rag_test_mode"):
             if rag_context:
                 st.session_state.rag_test_captured_context = rag_context
 
