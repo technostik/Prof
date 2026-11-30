@@ -57,6 +57,13 @@ services:
       - MYSQL_DRIVER=${MYSQL_DRIVER}
       - GIT_TOKEN=${GIT_TOKEN}
       - PYTHON_VERSION=3.11.9
+      # Keep CPU torch from spawning one thread per core on the VPS
+      - OMP_NUM_THREADS=2
+      - MKL_NUM_THREADS=2
+      - TOKENIZERS_PARALLELISM=false
+      - MALLOC_ARENA_MAX=2
+      # Persist HuggingFace models across restarts (avoids a 1 GB re-download)
+      - HF_HOME=/app/data/hf_cache
     labels:
       - "traefik.enable=true"
       - "traefik.docker.network=traefik"
@@ -93,6 +100,13 @@ services:
       - MYSQL_PASSWORD=${MYSQL_PASSWORD}
       - MYSQL_DRIVER=${MYSQL_DRIVER}
       - JWT_SECRET=${JWT_SECRET}
+      # Keep CPU torch from spawning one thread per core on the VPS
+      - OMP_NUM_THREADS=2
+      - MKL_NUM_THREADS=2
+      - TOKENIZERS_PARALLELISM=false
+      - MALLOC_ARENA_MAX=2
+      # Persist HuggingFace models across restarts (avoids a 1 GB re-download)
+      - HF_HOME=/app/data/hf_cache
     labels:
       - "traefik.enable=true"
       - "traefik.docker.network=traefik"

@@ -10,24 +10,30 @@ FROM python:3.11.9-slim
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
     PIP_NO_CACHE_DIR=1 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1 \
     VIRTUAL_ENV=/opt/venv \
     PATH="/opt/venv/bin:$PATH"
 
 WORKDIR /app
 
-RUN apt-get update && apt-get install -y \
+# Build tooling for mysqlclient, removed again below.
+RUN apt-get update && apt-get install -y --no-install-recommends \
     build-essential \
     default-libmysqlclient-dev \
     pkg-config \
-    curl \
     && rm -rf /var/lib/apt/lists/*
 
 RUN python -m venv /opt/venv
 RUN /opt/venv/bin/pip install --upgrade pip setuptools wheel
 
-COPY requirements.txt .
-RUN /opt/venv/bin/pip install --no-cache-dir -r requirements.txt
-RUN /opt/venv/bin/pip install fastapi uvicorn[standard] python-jose[cryptography] python-multipart
+COPY requirements-api.txt .
+RUN /opt/venv/bin/pip install --no-cache-dir -r requirements-api.txt
+
+# Drop the compiler toolchain; keep only the MySQL client runtime library.
+RUN apt-get purge -y --auto-remove build-essential default-libmysqlclient-dev pkg-config \
+    && apt-get update \
+    && apt-get install -y --no-install-recommends libmariadb3 \
+    && rm -rf /var/lib/apt/lists/*
 
 COPY . .
 COPY --from=frontend-build /app/frontend_dist ./frontend_dist

@@ -48,6 +48,7 @@ Usage:
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Dict, List, Optional
+import importlib
 import importlib.util
 import inspect
 import json
@@ -55,6 +56,22 @@ import json
 from core.logging import log
 from .plugin_base_core import TrainerPluginCore
 from .plugin_base_ui import TrainerPluginUI
+
+
+def load_plugin_ui(module_path: str, class_name: str):
+    """Import a plugin UI class only when Streamlit is available.
+
+    ``plugins/<id>/ui.py`` imports streamlit at module level. Importing it
+    eagerly from ``plugins/<id>/__init__.py`` breaks headless startup (the API
+    image does not ship Streamlit). Return None instead, so the core plugin
+    still loads and the app runs without UI.
+    """
+    try:
+        import streamlit  # noqa: F401
+    except Exception:
+        return None
+    return getattr(importlib.import_module(module_path), class_name)
+
 
 
 @dataclass
