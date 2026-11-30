@@ -6,16 +6,14 @@ import os
 import re
 import pytest
 from pytest_bdd import given, then
-from playwright.sync_api import Page, expect
+from playwright.sync_api import Page
 
 from tests.step_defs.page_helpers import (
     take_screenshot,
     screenshot_on_failure,
     wait_for_app_stable,
-    wait_for_llm_response,
-    expect_visible,
-    DEFAULT_TIMEOUT,
-    POLL_INTERVAL,
+    find_llm_selectbox,
+    select_llm_option,
     MAX_RETRIES,
 )
 from tests.step_defs.common_steps import _wait_for_app_stable
@@ -31,44 +29,22 @@ def mock_llm_available(context: dict) -> dict:
     take_screenshot(page, "before_llm_select.png", debug_enabled)
     wait_for_app_stable(page)
 
-    selectboxes = page.locator("[data-testid='stSelectbox']")
-    llm_selectbox = None
-    for i in range(selectboxes.count()):
-        text = (selectboxes.nth(i).text_content() or "").lower()
-        if any(kw in text for kw in ("llm", "ai model", "selection")):
-            llm_selectbox = selectboxes.nth(i)
-            break
-
-    if llm_selectbox:
-        # Check if Mock already selected
-        current_text = (llm_selectbox.text_content() or "").lower()
-        if "mock" in current_text:
-            print("  Mock LLM already selected")
-            return context
-
-        expect(llm_selectbox).to_be_visible(timeout=DEFAULT_TIMEOUT)
-        llm_selectbox.click()
-        page.wait_for_timeout(POLL_INTERVAL)
-
-        # Find Mock option in portal dropdown
-        for locator in (
-            page.get_by_text("Mock LLM", exact=False),
-            page.get_by_text("mock", exact=False),
-        ):
-            if locator.count() > 0:
-                locator.first.click()
-                wait_for_app_stable(page)
-                print("  ✓ Mock LLM selected")
-                take_screenshot(page, "mock_llm_selected.png", debug_enabled)
-                return context
-
-        # Close dropdown if not matched
-        page.keyboard.press("Escape")
-        page.wait_for_timeout(500)
-    else:
+    llm_selectbox = find_llm_selectbox(page)
+    if llm_selectbox is None:
         print("  ⚠ LLM selectbox not found — assuming Mock LLM is default")
+        take_screenshot(page, "llm_final.png", debug_enabled)
+        return context
 
-    take_screenshot(page, "llm_final.png", debug_enabled)
+    if "mock" in (llm_selectbox.text_content() or "").lower():
+        print("  Mock LLM already selected")
+        return context
+
+    if select_llm_option(page, llm_selectbox, ["mock"]):
+        take_screenshot(page, "mock_llm_selected.png", debug_enabled)
+    else:
+        print("  ⚠ 'Mock LLM' not found in the LLM dropdown")
+        take_screenshot(page, "llm_final.png", debug_enabled)
+
     return context
 
 

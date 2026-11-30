@@ -154,6 +154,62 @@ def expect_not_text_on_page(
 
 
 # ---------------------------------------------------------------------------
+# LLM selectbox helpers
+# ---------------------------------------------------------------------------
+
+# The sidebar shows several selectboxes (language, user, module filters…).
+# A loose "llm" match can therefore land on a hidden or unrelated widget, so
+# the explicit LLM labels are tried first and "llm" is only a last resort.
+_LLM_SELECTBOX_LABELS = ("🤖", "ai model", "select llm", "preferred llm")
+_LLM_SELECTBOX_FALLBACK = ("llm",)
+
+# Streamlit renders dropdown options in a portal outside the selectbox subtree.
+_SELECTBOX_OPTION_SELECTOR = (
+    '[data-testid="stSelectboxOption"], div[role="option"], li[role="option"]'
+)
+
+
+def find_llm_selectbox(page: Page) -> Optional[Locator]:
+    """Return the sidebar LLM selectbox, or ``None`` when there is none."""
+    selectboxes = page.locator("[data-testid='stSelectbox']")
+    for keywords in (_LLM_SELECTBOX_LABELS, _LLM_SELECTBOX_FALLBACK):
+        for i in range(selectboxes.count()):
+            text = (selectboxes.nth(i).text_content() or "").lower()
+            if any(keyword in text for keyword in keywords):
+                return selectboxes.nth(i)
+    return None
+
+
+def select_llm_option(
+    page: Page, llm_selectbox: Locator, name_fragments: List[str]
+) -> Optional[str]:
+    """Open ``llm_selectbox`` and click the option matching a name fragment.
+
+    The search is scoped to the dropdown options: a page-wide text search also
+    matches captions and unrelated widgets, which are not clickable.
+
+    Returns the matched fragment, or ``None`` when no option matched.
+    """
+    expect(llm_selectbox).to_be_visible(timeout=DEFAULT_TIMEOUT)
+    llm_selectbox.click()
+    page.wait_for_timeout(POLL_INTERVAL)
+
+    options = page.locator(_SELECTBOX_OPTION_SELECTOR)
+    for i in range(options.count()):
+        option_text = options.nth(i).text_content() or ""
+        for fragment in name_fragments:
+            if fragment and fragment.lower() in option_text.lower():
+                options.nth(i).click()
+                wait_for_app_stable(page)
+                print(f"  ✓ Selected LLM: '{option_text.strip()}' (matched '{fragment}')")
+                return fragment
+
+    page.keyboard.press("Escape")
+    page.wait_for_timeout(300)
+    return None
+
+
+# ---------------------------------------------------------------------------
 # Header verification
 # ---------------------------------------------------------------------------
 

@@ -214,11 +214,29 @@ def enroll_normal1m2_under_master1():
 
 @pytest.fixture
 def normal1m1_enrolled_under_both_masters():
-    """Give normal1_m1 an explicit enrollment record under master1 and master2."""
+    """Give normal1_m1 an explicit enrollment record under master1 and master2.
+
+    Teardown restores the state found at setup: the extra enrollments are
+    removed and ``active_master_id`` is put back. Leaving it on ``master2``
+    silently breaks the RAG permission check (``active_master_id or parent_id``)
+    for every later test that expects master1's documents.
+    """
     from shared.common import get_user_manager
     um = get_user_manager()
+    previous_active = (um.get_user("normal1_m1") or {}).get("profile", {}).get(
+        "active_master_id"
+    )
+    enrolled_before = {
+        row["master_id"] for row in um.get_user_enrollments("normal1_m1")
+    }
     um.add_enrollment("normal1_m1", "master1")
     um.add_enrollment("normal1_m1", "master2")
-    yield
-    um.remove_enrollment("normal1_m1", "master1")
-    um.remove_enrollment("normal1_m1", "master2")
+    try:
+        yield
+    finally:
+        # No "clear" API: the parent_id is the effective default, so restoring
+        # it is equivalent to having no active_master_id at all.
+        um.set_active_master("normal1_m1", previous_active or "master1")
+        for master_id in ("master1", "master2"):
+            if master_id not in enrolled_before:
+                um.remove_enrollment("normal1_m1", master_id)

@@ -6,7 +6,8 @@ import re
 import time
 import pytest
 from pytest_bdd import given, when, then, scenarios, parsers
-from playwright.sync_api import Page, expect
+from playwright.sync_api import Page, Locator
+from typing import Optional
 
 from tests.step_defs.page_helpers import *
 from tests.step_defs.app_start_steps import *
@@ -37,45 +38,48 @@ def _select_rag_llm(page: Page, model_ids: list, debug_enabled: bool = False) ->
     # Convert model IDs to their display names for dropdown selection
     model_names = []
     for model_id in model_ids:
-        if model_id in llms_config:
-            model_names.append(llms_config[model_id].get("name", model_id))
-        else:
-            model_names.append(model_id)  # Fallback to ID if not found
+        llm_cfg = llms_config.get(model_id)
+        model_names.append(
+            llm_cfg.get("name", model_id) if isinstance(llm_cfg, dict) else model_id
+        )
 
     if debug_enabled:
         print(f"  Looking for models: {model_names} (from IDs: {model_ids})")
 
-    selectboxes = page.locator("[data-testid='stSelectbox']")
-
-    llm_selectbox = None
-    for i in range(selectboxes.count()):
-        text = (selectboxes.nth(i).text_content() or "").lower()
-        if any(kw in text for kw in ("llm", "ai model", "selection")):
-            llm_selectbox = selectboxes.nth(i)
-            break
-
+    llm_selectbox = find_llm_selectbox(page)
     if not llm_selectbox:
         print("  ⚠ LLM selectbox not found — assuming correct model already selected")
         return True
 
-    expect(llm_selectbox).to_be_visible(timeout=DEFAULT_TIMEOUT)
-    llm_selectbox.click()
-    page.wait_for_timeout(POLL_INTERVAL)
+    matched = select_llm_option(page, llm_selectbox, model_names)
+    if matched:
+        print(f"  ✓ Selected LLM from ID list: {model_ids[model_names.index(matched)]}")
+        return True
 
-    option_sel = '[data-testid="stSelectboxOption"], div[role="option"], li[role="option"]'
-    options = page.locator(option_sel)
-    for i in range(options.count()):
-        opt_text = options.nth(i).text_content() or ""
-        for pattern in model_names:
-            if pattern.lower() in opt_text.lower():
-                options.nth(i).click()
-                wait_for_app_stable(page)
-                print(f"  ✓ Selected LLM: '{opt_text.strip()}' (from ID: {model_ids[model_names.index(pattern)]})")
-                return True
-
-    page.keyboard.press("Escape")
     print(f"  ⚠ None of {model_names} (from IDs: {model_ids}) found in LLM dropdown")
     return False
+
+
+def _find_rag_toggle(page: Page) -> Optional[Locator]:
+    """Locate the sidebar 'Inject RAG Context' toggle, opening its expander.
+
+    The widget is rendered even when its expander is collapsed, so visibility
+    (not existence) decides whether the expander has to be opened.
+    """
+    sidebar = page.locator("[data-testid='stSidebar']")
+    checkbox_sel = "input[type='checkbox'][aria-label*='RAG']"
+
+    checkbox = sidebar.locator(checkbox_sel)
+    if checkbox.count() > 0 and checkbox.first.is_visible():
+        return checkbox.first
+
+    expander = sidebar.get_by_text(re.compile(r"RAG Settings", re.IGNORECASE))
+    if expander.count() > 0:
+        expander.first.click()
+        page.wait_for_timeout(POLL_INTERVAL)
+
+    checkbox = sidebar.locator(checkbox_sel)
+    return checkbox.first if checkbox.count() > 0 else None
 
 
 def _toggle_rag(page: Page, enable: bool, debug_enabled: bool = False) -> bool:
@@ -83,71 +87,47 @@ def _toggle_rag(page: Page, enable: bool, debug_enabled: bool = False) -> bool:
     print(f"\n=== {'Enabling' if enable else 'Disabling'} RAG context injection ===")
     wait_for_app_stable(page)
 
-    sidebar = page.locator("[data-testid='stSidebar']")
-
-    # Expand RAG Settings expander if present
-    expander = sidebar.get_by_text(
-        re.compile(r"⚙️\s*RAG Settings|RAG Settings", re.IGNORECASE)
-    )
-    if expander.count() > 0:
-        expander.click()
-        page.wait_for_timeout(500)
-
-    # Locate the checkbox
-    checkbox = None
-    for sel in (
-        "input[type='checkbox'][aria-label*='RAG'][aria-label*='Context'][aria-label*='Injection']",
-        "input[type='checkbox'][aria-label*='RAG']",
-    ):
-        candidate = sidebar.locator(sel)
-        if candidate.count() > 0:
-            checkbox = candidate.first
-            break
-
-    # Fallback: checkbox near RAG text
-    if not checkbox or checkbox.count() == 0:
-        rag_text = sidebar.get_by_text(
-            re.compile(r"Enable.*RAG.*Context.*Injection", re.IGNORECASE)
-        )
-        if rag_text.count() > 0:
-            checkbox = rag_text.locator("..").locator("..").locator("input[type='checkbox']").first
-
-    # Last resort: any sidebar checkbox
-    if not checkbox or checkbox.count() == 0:
-        all_cb = sidebar.locator("input[type='checkbox']")
-        if all_cb.count() > 0:
-            checkbox = all_cb.last
-        else:
-            print("  ⚠ RAG toggle checkbox not found — skipping")
-            return False
+    checkbox = _find_rag_toggle(page)
+    if checkbox is None:
+        print("  ⚠ RAG toggle checkbox not found")
+        return False
 
     try:
         checkbox.scroll_into_view_if_needed()
-        is_checked = checkbox.is_checked()
-        if (enable and not is_checked) or (not enable and is_checked):
-            page.evaluate("(cb) => cb.click()", checkbox.element_handle())
-            # Wait for checkbox to actually change state
-            page.wait_for_function(
-                f"cb => cb.checked === {str(enable).lower()}",
-                arg=checkbox.element_handle(),
-                timeout=5000
-            )
-            # Wait for any network requests triggered by the toggle
-            page.wait_for_load_state("networkidle", timeout=5000)
-        else:
+        if checkbox.is_checked() == enable:
             print(f"  RAG already {'enabled' if enable else 'disabled'}")
+            return True
+
+        # Click the visible label, not the hidden input: a programmatic
+        # ``input.click()`` flips the DOM without firing React's change event,
+        # so Streamlit never reruns and the backend state stays unchanged.
+        label = checkbox.locator("xpath=ancestor::label[1]")
+        if label.count() > 0:
+            label.first.click()
+        else:
+            page.evaluate("(cb) => cb.click()", checkbox.element_handle())
+
+        # The click only flips the DOM: wait for Streamlit to apply it.
+        page.wait_for_function(
+            f"cb => cb.checked === {str(enable).lower()}",
+            arg=checkbox.element_handle(),
+            timeout=5000,
+        )
+        wait_for_app_stable(page)
+        time.sleep(1.0)
+
+        # A rerun re-renders the toggle from the backend state: if it did not
+        # stick, the injection is still active and the test must not continue.
+        refreshed = _find_rag_toggle(page)
+        if refreshed is None or refreshed.is_checked() != enable:
+            raise AssertionError(
+                f"RAG context injection is still "
+                f"{'enabled' if refreshed is None or refreshed.is_checked() else 'disabled'}"
+            )
         return True
 
     except Exception as exc:
         print(f"  ⚠ Error toggling RAG: {exc}")
-        # Fallback: click the label
-        label = sidebar.get_by_text(
-            re.compile(r"Enable.*RAG.*Context.*Injection", re.IGNORECASE)
-        )
-        if label.count() > 0:
-            label.click()
-            page.wait_for_timeout(300)
-            return True
         return False
 
 
@@ -162,7 +142,9 @@ def enable_rag_injection(context: dict) -> dict:
     cfg = get_config() if callable(get_config) else {}
     model_ids = cfg.get("app.debug_llm") if cfg else ["ollama_qwen", "groq", "gemini"]
     _select_rag_llm(page, model_ids, debug_enabled)
-    _toggle_rag(page, enable=True, debug_enabled=debug_enabled)
+    if not _toggle_rag(page, enable=True, debug_enabled=debug_enabled):
+        screenshot_on_failure(page, "rag_enable_failed.png")
+        raise AssertionError("Could not enable RAG context injection via the sidebar toggle.")
     # Wait for the app to fully stabilise after toggle
     wait_for_app_stable(page)
     time.sleep(0.5)
@@ -177,7 +159,9 @@ def disable_rag_injection(context: dict) -> dict:
     cfg = get_config() if callable(get_config) else {}
     model_ids = cfg.get("app.debug_llm") if cfg else ["ollama_qwen", "groq", "gemini"]
     _select_rag_llm(page, model_ids, debug_enabled)
-    _toggle_rag(page, enable=False, debug_enabled=debug_enabled)
+    if not _toggle_rag(page, enable=False, debug_enabled=debug_enabled):
+        screenshot_on_failure(page, "rag_disable_failed.png")
+        raise AssertionError("Could not disable RAG context injection via the sidebar toggle.")
     wait_for_app_stable(page)
     time.sleep(0.5)
     context["rag_enabled"] = False
