@@ -64,22 +64,62 @@ def _find_rag_toggle(page: Page) -> Optional[Locator]:
     """Locate the sidebar 'Inject RAG Context' toggle, opening its expander.
 
     The widget is rendered even when its expander is collapsed, so visibility
-    (not existence) decides whether the expander has to be opened.
+    (not existence) decides whether the expander has to be opened. A rerun
+    collapses the expander again, hence the bounded retry.
     """
     sidebar = page.locator("[data-testid='stSidebar']")
     checkbox_sel = "input[type='checkbox'][aria-label*='RAG']"
 
-    checkbox = sidebar.locator(checkbox_sel)
-    if checkbox.count() > 0 and checkbox.first.is_visible():
-        return checkbox.first
+    for _ in range(3):
+        checkbox = sidebar.locator(checkbox_sel)
+        if checkbox.count() > 0 and checkbox.first.is_visible():
+            return checkbox.first
 
-    expander = sidebar.get_by_text(re.compile(r"RAG Settings", re.IGNORECASE))
-    if expander.count() > 0:
+        expander = sidebar.get_by_text(re.compile(r"RAG Settings", re.IGNORECASE))
+        if expander.count() == 0:
+            break
         expander.first.click()
         page.wait_for_timeout(POLL_INTERVAL)
 
     checkbox = sidebar.locator(checkbox_sel)
     return checkbox.first if checkbox.count() > 0 else None
+
+
+def _rag_active_engines(page: Page) -> List[str]:
+    """Engine types the sidebar marks as active (🔵), read from its status list."""
+    active: List[str] = []
+    captions = page.locator("[data-testid='stSidebar'] [data-testid='stCaptionContainer']")
+    for i in range(captions.count()):
+        text = captions.nth(i).text_content() or ""
+        if "🔵" in text:
+            active.append(text.replace("🔵", "").strip())
+    return active
+
+
+def _click_rag_toggle(page: Page, checkbox: Locator, enable: bool, timeout: int) -> None:
+    """Click the switch and wait for the server-side confirmation message.
+
+    The click only flips the DOM. The sidebar confirmation is rendered by the
+    rerun that actually applied the change server-side, so waiting for it is the
+    only reliable "the backend state changed" signal: networkidle does not see
+    websocket-driven Streamlit reruns.
+    """
+    # Click the visible switch track, not the hidden input: a programmatic
+    # ``input.click()`` flips the DOM without firing React's change event, so
+    # Streamlit never reruns and the backend state stays unchanged.
+    label = checkbox.locator("xpath=ancestor::label[1]")
+    track = label.locator("div").first if label.count() > 0 else None
+    if track is not None and track.count() > 0:
+        track.click()
+    else:
+        page.evaluate("(cb) => cb.click()", checkbox.element_handle())
+
+    confirmation = (
+        "RAG context injection enabled" if enable else "RAG context injection disabled"
+    )
+    expect(
+        page.locator("[data-testid='stSidebar']").get_by_text(confirmation)
+    ).to_be_visible(timeout=timeout)
 
 
 def _toggle_rag(page: Page, enable: bool, debug_enabled: bool = False) -> bool:
@@ -94,36 +134,36 @@ def _toggle_rag(page: Page, enable: bool, debug_enabled: bool = False) -> bool:
 
     try:
         checkbox.scroll_into_view_if_needed()
-        if checkbox.is_checked() == enable:
+        active = _rag_active_engines(page)
+        print(f"  [RAG] active engines before toggle: {active}")
+
+        # The widget and the backend can disagree (e.g. default_engine != active
+        # engine): the toggle then shows the target state while RAG is still
+        # injected. Only in that case force an explicit transition.
+        in_sync = bool(active) == enable
+        if checkbox.is_checked() == enable and in_sync:
             print(f"  RAG already {'enabled' if enable else 'disabled'}")
             return True
 
-        # Click the visible switch track, not the hidden input: a programmatic
-        # ``input.click()`` flips the DOM without firing React's change event,
-        # so Streamlit never reruns and the backend state stays unchanged.
-        label = checkbox.locator("xpath=ancestor::label[1]")
-        track = label.locator("div").first if label.count() > 0 else None
-        if track is not None and track.count() > 0:
-            track.click()
-        else:
-            page.evaluate("(cb) => cb.click()", checkbox.element_handle())
+        if checkbox.is_checked() == enable:
+            print("  ⚠ widget/backend out of sync — forcing a transition")
+            _click_rag_toggle(page, checkbox, not enable, timeout=DEFAULT_TIMEOUT)
+            checkbox = _find_rag_toggle(page) or checkbox
 
-        # The click only flips the DOM. The sidebar confirmation is rendered by
-        # the rerun that actually applied the change server-side, so waiting for
-        # it is the only reliable "the backend state changed" signal:
-        # networkidle does not see websocket-driven Streamlit reruns.
-        confirmation = (
-            "RAG context injection enabled" if enable else "RAG context injection disabled"
-        )
-        expect(
-            page.locator("[data-testid='stSidebar']").get_by_text(confirmation)
-        ).to_be_visible(timeout=DEFAULT_TIMEOUT)
+        _click_rag_toggle(page, checkbox, enable, timeout=DEFAULT_TIMEOUT)
 
-        refreshed = _find_rag_toggle(page)
-        if refreshed is None or refreshed.is_checked() != enable:
+        checkbox = _find_rag_toggle(page)
+        active = _rag_active_engines(page)
+        print(f"  [RAG] active engines after toggle: {active}")
+        if checkbox is not None and checkbox.is_checked() != enable:
             raise AssertionError(
-                f"RAG context injection is still "
-                f"{'enabled' if refreshed is None or refreshed.is_checked() else 'disabled'}"
+                f"RAG context injection toggle reads {checkbox.is_checked()} "
+                f"instead of {enable}"
+            )
+        if bool(active) != enable:
+            raise AssertionError(
+                f"RAG injection is {'enabled' if active else 'disabled'} "
+                f"but should be {'enabled' if enable else 'disabled'} (active: {active})"
             )
         return True
 
