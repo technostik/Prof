@@ -400,7 +400,7 @@
         "description": "PageIndex vectorless reasoning-based RAG using Prof LLM",
         "index_path": "data/pageindex_indexes/default",
         "pageindex_root": "vendor/PageIndex",
-        "llm_id": null,
+        "llm_id": "deepseek_proxy",
         "agent_max_steps": 5,
         "agent_response_format": "json",
         "fallback_search_mode": "structure_keyword",

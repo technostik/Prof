@@ -52,7 +52,7 @@ def test_pageindex_config_is_enabled_by_default():
     pageindex = config["rag_manager"]["engines"]["pageindex"]
     assert pageindex["enabled"] is True
     assert config["rag_manager"]["default_engine"] != "pageindex"
-    assert pageindex["llm_id"] is None
+    assert pageindex["llm_id"] == "ollama_qwen"
     assert pageindex["if_add_node_summary"] is False
     assert pageindex["if_add_doc_description"] is False
 
