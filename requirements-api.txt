@@ -1,0 +1,46 @@
+# Runtime dependencies for the FastAPI student frontend (Dockerfile.frontend).
+#
+# This file deliberately excludes:
+#   - streamlit / plotly / pandas / pympler / objgraph  → admin UI only
+#   - playwright / pytest* / pydoc-markdown             → tests and tooling only
+#   - nvidia-* / triton                                 → pulled by the CUDA torch wheel
+#
+# torch is pinned to the CPU build (+cpu). That version does not exist on PyPI,
+# so pip can only resolve it from the PyTorch CPU index: sentence-transformers
+# cannot silently drag the 5+ GB CUDA wheel back in.
+--extra-index-url https://download.pytorch.org/whl/cpu
+
+torch==2.10.0+cpu
+
+# Web API
+fastapi
+uvicorn[standard]
+python-jose[cryptography]
+python-multipart
+pydantic
+
+# Database
+sqlalchemy
+sqlalchemy-utils
+alembic
+mysqlclient
+pymysql
+
+# Core / shared helpers
+python-dotenv
+requests
+pyyaml
+json-repair
+
+# Local RAG (CPU): embeddings + vector index
+numpy
+sentence-transformers
+huggingface-hub
+faiss-cpu
+tiktoken
+rank-bm25
+
+# LLM providers
+openai
+groq
+google-genai
